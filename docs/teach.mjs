@@ -25,6 +25,14 @@ export function renderQuiz(root){
 }
 
 export function renderMaps(root,goTab){
- root.innerHTML=`<p class="sources-intro">三張圖對應工具的三個步驟。圖上數值與工具、考題同一來源；指引或健保條文更新時需一併修改。</p>`+MAPS.map(m=>`<section class="card mm-card" id="map-${m.id}"><div class="card-heading"><h2>${esc(m.title)}</h2><button class="text-btn" data-go="${m.tool}">開啟工具 →</button></div><div class="mm"><div class="mm-root">${esc(m.root)}</div><ul class="mm-branches">${m.branches.map(b=>`<li class="mm-branch ${b.tone}"><div class="mm-head">${esc(b.title)}</div><ul class="mm-leaves">${b.leaves.map(l=>`<li>${esc(l)}</li>`).join('')}</ul></li>`).join('')}</ul></div><p class="coverage-foot">${esc(m.refs)}</p></section>`).join('');
+ root.innerHTML=`<p class="sources-intro">三張圖對應工具的三個步驟，點分支可收合或展開。圖上數值與工具、考題同一來源；指引或健保條文更新時需一併修改。</p>`+MAPS.map(m=>`<section class="card mm-card" id="map-${m.id}"><div class="card-heading"><h2>${esc(m.title)}</h2><div class="mm-actions"><button class="text-btn" data-all aria-controls="mm-${m.id}">全部收合</button><button class="text-btn" data-go="${m.tool}">開啟工具 →</button></div></div><div class="mm" id="mm-${m.id}"><div class="mm-root">${esc(m.root)}</div><ul class="mm-branches">${m.branches.map((b,i)=>`<li class="mm-branch ${b.tone}"><button class="mm-head" aria-expanded="true" aria-controls="mm-${m.id}-${i}"><span>${esc(b.title)}</span><i aria-hidden="true"></i></button><ul class="mm-leaves" id="mm-${m.id}-${i}">${b.leaves.map(l=>`<li>${esc(l)}</li>`).join('')}</ul></li>`).join('')}</ul></div><p class="coverage-foot">${esc(m.refs)}</p></section>`).join('');
  root.querySelectorAll('[data-go]').forEach(b=>b.addEventListener('click',()=>goTab(b.dataset.go)));
+ const setOpen=(head,open)=>{head.setAttribute('aria-expanded',open);head.nextElementSibling.hidden=!open;};
+ root.querySelectorAll('.mm-card').forEach(card=>{
+  const heads=[...card.querySelectorAll('.mm-head')],all=card.querySelector('[data-all]');
+  const anyOpen=()=>heads.some(h=>h.getAttribute('aria-expanded')==='true');
+  const label=()=>{all.textContent=anyOpen()?'全部收合':'全部展開';};
+  heads.forEach(h=>h.addEventListener('click',()=>{setOpen(h,h.getAttribute('aria-expanded')!=='true');label();}));
+  all.addEventListener('click',()=>{const open=!anyOpen();heads.forEach(h=>setOpen(h,open));label();});
+ });
 }
