@@ -1,5 +1,6 @@
 import {diagnose,treatment,num,VERSION} from './clinical.mjs';
 import {pathways,evaluateNhi,NHI_PDF} from './nhi.mjs';
+import {renderCases,renderQuiz,renderMaps} from './teach.mjs';
 const $=id=>document.getElementById(id);
 const sourceData=[
  ['ADA','Standards of Care in Diabetes','2026 正式版','完整照護主軸；診斷、血糖目標、用藥、心腎風險與特殊族群。','https://professional.diabetes.org/standards-of-care'],
@@ -11,6 +12,7 @@ const sourceData=[
  ['ADA · CHAPTER 6','血糖目標與急性危象','2026 · dc26-S006','HbA1c 目標、個別化調整及低血糖防治。','https://doi.org/10.2337/dc26-S006'],
  ['ADA · CHAPTER 9','降血糖藥物治療','2026 · dc26-S009','選藥依據、共病、腎功能、胰島素考量與藥物併用。','https://doi.org/10.2337/dc26-S009'],
  ['ADA · CHAPTER 11','慢性腎臟病與風險管理','2026 · dc26-S011','CKD 評估、SGLT2 腎功能界線、GLP-1 RA 與 metformin 腎功能考量。','https://doi.org/10.2337/dc26-S011'],
+ ['ADA · CHAPTER 13','老年人','2026 · dc26-S013','老年族群血糖目標、減藥與簡化方案；示範病例與考題引用。','https://doi.org/10.2337/dc26-S013'],
  ['KDIGO','Diabetes Management in CKD','2022 正式版；2026 更新仍為草案','2026 草案不作為已生效正式版。另可參考 2024 CKD 指引。','https://kdigo.org/guidelines/diabetes-ckd/'],
  ['NHI · 台灣健保署','藥品給付規定完整文件','文件 115.10.22；查核 115.10.28','5.1 糖尿病通則與各藥物條款（PDF 83–84 頁）；2.16 SGLT2 心腎適應症（第48頁）。文件部分其他章節含未來生效修訂，本工具逐條採用已生效日期。',NHI_PDF],
  ['NHI · 更新入口','最新版藥品給付規定','官方更新頁','申報前由此查詢後續修訂；本網站是固定版本，未自動同步。','https://www.nhi.gov.tw/ch/cp-13108-67ddf-2508-1.html'],
@@ -20,7 +22,7 @@ let active='diagnosis',nhiKey='glp';const answers={};
 const profileIds=[...document.querySelectorAll('#diagnosis input,#diagnosis select,#therapy input,#therapy select')].map(e=>e.id);
 const read=()=>Object.fromEntries(profileIds.map(id=>{const e=$(id);return [id,e.type==='checkbox'?e.checked:e.value]}));
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const labels={diagnosis:'診斷判讀',therapy:'治療規劃',coverage:'台灣健保核對',sources:'指引與版本'};
+const labels={diagnosis:'診斷判讀',therapy:'治療規劃',coverage:'台灣健保核對',cases:'示範病例',quiz:'考題',map:'心智圖',sources:'指引與版本'};
 function switchTab(tab){if(!labels[tab])return;active=tab;for(const p of document.querySelectorAll('.panel'))p.hidden=p.id!==tab;for(const b of document.querySelectorAll('[data-tab]'))b.classList.toggle('active',b.dataset.tab===tab);$('crumbCurrent').textContent=labels[tab];history.replaceState(null,'','#'+tab);window.scrollTo({top:0,behavior:'smooth'});}
 document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>switchTab(b.dataset.tab)));
 function errorList(){const errors=[];for(const id of profileIds){const e=$(id);if(e.type==='number'&&e.value!==''&&!e.validity.valid)errors.push(`${e.parentElement.childNodes[0].textContent.trim()}超出允許範圍或格式不正確`);}const s=read();if(s.repeat!==''&&s.repeatType==='a1c'&&(num(s.repeat)<2||num(s.repeat)>25))errors.push('確認性 HbA1c 請輸入 2–25%');return errors;}
@@ -39,5 +41,8 @@ $('sourceList').innerHTML='<p class="sources-intro">每個演算皆有版本邊�
 $('sample').addEventListener('click',()=>{reset(false);$('age').value=58;$('kind').value='t2';$('a1c').value=8.2;$('fpg').value=156;$('egfr').value=52;$('uacr').value=230;$('bmi').value=28.5;$('ckd').checked=true;$('medMet').checked=true;update();$('sample').textContent='已載入虛構案例 ✓'});
 function reset(refresh=true){for(const id of profileIds){const e=$(id);if(e.type==='checkbox')e.checked=false;else if(e.tagName==='SELECT')e.selectedIndex=0;else e.value='';}for(const key of Object.keys(answers))delete answers[key];nhiKey='glp';$('sample').textContent='載入教學案例 ↗';update();coverage();if(refresh)switchTab('diagnosis');}
 $('reset').addEventListener('click',()=>reset());
+function loadCase(c){reset(false);for(const [id,v] of Object.entries(c.load.fields)){const e=$(id);if(e.type==='checkbox')e.checked=v;else e.value=v;}if(c.load.nhi){nhiKey=c.load.nhi.key;answers[nhiKey]={...c.load.nhi.values};}update();coverage();switchTab(c.load.tab);}
+renderCases($('caseList'),loadCase);renderQuiz($('quizList'));renderMaps($('mapList'),switchTab);
 $('print').addEventListener('click',()=>{const s=read(),d=diagnose(s),t=treatment(s),n=evaluateNhi(nhiKey,answers[nhiKey]),p=pathways[nhiKey];const err=errorList();$('printSummary').innerHTML=`<h1>糖尿病臨床導航 · 個案評估摘要</h1><p>指引查核 ${VERSION} ｜ 列印 ${new Date().toLocaleString('zh-TW',{timeZone:'Asia/Taipei'})}（台北時間）</p><p>供醫療專業人員核對；非處方、診斷證明或健保核准。</p><section class="print-section"><h2>患者資料與診斷</h2><p>年齡 ${esc(s.age||'未知')}；類型 ${esc($('kind').selectedOptions[0].textContent)}；HbA1c ${esc(s.a1c||'未知')}%；FPG ${esc(s.fpg||'未知')} mg/dL；OGTT ${esc(s.ogtt||'未知')} mg/dL；隨機 ${esc(s.random||'未知')} mg/dL；eGFR ${esc(s.egfr||'未知')}；UACR ${esc(s.uacr||'未知')} mg/g。</p><h3>${err.length?'輸入無效，暫不判讀':esc(d.title)}</h3><p>${err.length?esc(err.join('；')):esc(d.body)}</p></section><section class="print-section"><h2>治療規劃</h2>${err.length?'請先修正輸入':t.cards.map(c=>`<h3>${esc(c.title)}</h3><p>${esc(c.body)}</p>`).join('')}</section><section class="print-section"><h2>健保：${p.name} · ${p.article}</h2><h3>${n.title}</h3>${n.rows.map(r=>`<p>${({pass:'符合',fail:'未符合',unknown:'未知',manual:'人工核對',invalid:'無效'})[r.status]} · ${r.label}</p>`).join('')}<p>${p.note}</p><p>健保文件 115.10.22；條款日期 ${p.date}。所列符合不保證給付。</p></section><p>來源：ADA 2026 https://professional.diabetes.org/standards-of-care<br>健保署 https://www.nhi.gov.tw/ch/cp-13108-67ddf-2508-1.html</p>`;window.print();});
 update();coverage();switchTab(location.hash.slice(1)||'diagnosis');
+window.addEventListener('hashchange',()=>switchTab(location.hash.slice(1)));

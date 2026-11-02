@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {diagnose,treatment} from './dist/clinical.mjs';
 import {evaluateNhi,pathways} from './dist/nhi.mjs';
+import {CASES,QUIZ,MAPS} from './dist/teach-content.mjs';
 const code=s=>diagnose(s).code;
 const adult={age:58,kind:'t2',reviewed:true};
 const yes=k=>Object.fromEntries(pathways[k].questions.map(q=>[q.id,'yes']));
@@ -44,3 +45,18 @@ test('CKD max UACR and renal range excluded',()=>{assert.equal(evaluateNhi('ckd'
 test('HF 40,41,49 covered boundaries; 50 not listed',()=>{for(const ef of [40,41,49])assert.equal(evaluateNhi('hf',{...yes('hf'),ef}).state,'pass');assert.equal(evaluateNhi('hf',{...yes('hf'),ef:50}).state,'fail');assert.equal(evaluateNhi('hf',{...yes('hf'),ef:40.5}).state,'manual')});
 test('impossible coverage values never pass',()=>assert.equal(evaluateNhi('glp',{...yes('glp'),claimA1c:80}).state,'invalid'));
 test('tirzepatide not auto-approved',()=>assert.equal(evaluateNhi('other',{}).state,'manual'));
+const titles=i=>treatment(i).cards.map(c=>c.title);
+test('six demonstration cases with unique ids and loadable fields',()=>{assert.equal(CASES.length,6);assert.equal(new Set(CASES.map(c=>c.id)).size,6);for(const c of CASES){assert.ok(c.steps.length>=2&&c.points.length&&c.refs);assert.ok(['diagnosis','therapy','coverage'].includes(c.load.tab))}});
+for(const c of CASES)for(const s of c.steps)test(`case ${c.id}: ${s.label}`,()=>{
+ if(s.kind==='diagnose')assert.equal(diagnose(s.input).code,s.expect);
+ else if(s.kind==='treatment'){const t=titles(s.input);for(const e of s.expectCards)assert.ok(t.includes(e),`${e} not in ${t}`);assert.equal(treatment(s.input).blocked,!!s.blocked)}
+ else assert.equal(evaluateNhi(s.key,s.values).state,s.expect)});
+test('each case loader reproduces one of its own steps',()=>{for(const c of CASES){const f=c.load.fields,steps=c.steps.filter(x=>x.kind===(c.load.tab==='diagnosis'?'diagnose':'treatment'));if(!steps.length)continue;assert.ok(steps.some(s=>s.kind==='diagnose'?diagnose(f).code===s.expect:s.expectCards.every(e=>titles(f).includes(e))),c.id)}});
+test('case with an NHI load matches its NHI step',()=>{for(const c of CASES)if(c.load.nhi){const s=c.steps.find(x=>x.kind==='nhi'&&x.key===c.load.nhi.key);assert.equal(evaluateNhi(s.key,c.load.nhi.values).state,s.expect)}});
+test('quiz has 20 questions, 10 basic then 10 advanced, answers spread A-D 5 each',()=>{assert.equal(QUIZ.length,20);QUIZ.forEach((q,i)=>{assert.equal(q.level,i<10?'基礎':'高階');assert.equal(q.options.length,4);assert.ok(q.why&&q.ref)});for(const a of [0,1,2,3])assert.equal(QUIZ.filter(q=>q.ans===a).length,5)});
+test('quiz correct option is not usually the longest',()=>{const n=QUIZ.filter(q=>{const l=q.options.map(o=>o.length);return l[q.ans]===Math.max(...l)&&l.filter(x=>x===l[q.ans]).length===1}).length;assert.ok(n<=7,`${n} correct options are the longest`)});
+for(const [i,q] of QUIZ.entries())if(q.engine)test(`quiz ${i+1} agrees with the engine`,()=>{const e=q.engine;
+ if(e.fn==='diagnose')assert.equal(diagnose(e.input).code,e.expect);
+ else if(e.fn==='nhi')assert.equal(evaluateNhi(e.key,e.values).state,e.expect);
+ else{const c=treatment(e.input).cards.find(x=>x.title===e.card);assert.ok(c,e.card);if(e.match)assert.match(c.body,new RegExp(e.match))}});
+test('mind maps carry the engine thresholds',()=>{assert.equal(MAPS.length,3);for(const m of MAPS)assert.ok(['diagnosis','therapy','coverage'].includes(m.tool));const text=JSON.stringify(MAPS);for(const v of ['≥6.5%','≥126','≥200','5.7–6.4%','100–125','140–199','<45 不新啟用','<30 禁用','≥20 起始','25–60','200–5000','8.5%','7.5%','<60 U','≤40%'])assert.ok(text.includes(v),v);for(const k of ['glp','soliqua','dual','ckd','hf'])assert.ok(pathways[k])});
